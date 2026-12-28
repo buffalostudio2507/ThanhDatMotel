@@ -123,6 +123,29 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .drow .info .m{color:var(--warn);font-weight:700;font-size:15px}
 .drow button{height:44px;border-radius:12px;padding:0 12px;font-weight:700;font-size:14px}
 .drow .z{background:#0068FF;color:#fff}.drow .v{background:#F1F0EC}
+.statbtn{display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--card);border-radius:16px;
+  padding:12px 14px;margin-top:10px;font-weight:700;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.05);text-align:left}
+.statbtn small{display:block;font-weight:500;font-size:12px;color:var(--mute);margin-top:1px}
+.statbtn .go{color:var(--pri);font-size:22px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.kpi .k{font-size:12px;color:var(--mute);font-weight:600}
+.kpi .v{font-size:22px;font-weight:800;margin-top:2px;letter-spacing:-.3px}
+.kpi .v span{font-size:13px;font-weight:600;color:var(--mute);margin-left:3px}
+.kpi .m{font-size:13px;color:var(--mute);margin-top:2px}
+.kpi .d{font-size:12px;font-weight:700;margin-top:4px}
+.up{color:var(--warn)}.down{color:var(--ok)}
+.tabs{display:flex;background:#E7E4DD;border-radius:12px;padding:3px;margin-bottom:10px}
+.tabs button{flex:1;height:36px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mute)}
+.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.chart svg{width:100%;height:auto;display:block}
+.rtab{width:100%;border-collapse:collapse;font-size:14px}
+.rtab th{font-size:12px;color:var(--mute);font-weight:600;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+.rtab th:first-child,.rtab td:first-child{text-align:left}
+.rtab td{padding:9px 4px;border-bottom:1px dashed var(--line);text-align:right;white-space:nowrap}
+.rtab td b{font-size:15px}
+.rtab tr.tot td{border-bottom:0;font-weight:800;padding-top:12px}
+.bar{height:5px;border-radius:3px;background:var(--pri2);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translate(-50%,20px);
   background:#111827;color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;font-weight:600;opacity:0;
   transition:all .25s;z-index:30;pointer-events:none;max-width:90vw;text-align:center}
@@ -153,6 +176,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
     <div class="stat g"><div class="k">Đã thu</div><div class="v" id="sPaid">0đ</div></div>
   </div>
 
+  <button class="statbtn" id="btnStats"><span>📊 Thống kê điện, nước<small>Tổng số điện, số khối nước, biểu đồ so sánh các tháng</small></span><span class="go">›</span></button>
   <button class="duebar" id="dueBar" hidden></button>
   <div class="legend">
     <span><i style="background:#C7D7FE"></i>Chưa nhập số</span>
@@ -275,6 +299,7 @@ $('#nextM').onclick = () => { viewMonth = shiftMonth(viewMonth,1); render(); };
 $('#today').onclick = e => { e.preventDefault(); viewMonth = ym(new Date()); render(); };
 $('#btnSettings').onclick = () => openSettings();
 $('#dueBar').onclick = () => openDue();
+$('#btnStats').onclick = () => openStats();
 
 /* ================== SHEET ================== */
 function openSheet(html){
@@ -649,6 +674,75 @@ function openDue(){
   `);
   $('#sbody').querySelectorAll('[data-rem]').forEach(b => b.onclick = () => zaloRemind(b.dataset.rem));
   $('#sbody').querySelectorAll('[data-inv]').forEach(b => b.onclick = () => openInvoice(b.dataset.inv));
+}
+
+/* ================== THỐNG KÊ ================== */
+function monthStats(m){
+  const recs = db.months[m] || {}, o = {m, e:0, w:0, em:0, wm:0, pm:0, rent:0, total:0, paid:0, n:0, rooms:[]};
+  for(const row of ROOMS) for(const id of row){
+    const r = recs[id]; if(!r) continue;
+    const c = calc(r);
+    o.n++; o.e += c.de; o.w += c.dw; o.em += c.em; o.wm += c.wm; o.pm += c.pm; o.rent += r.rent; o.total += c.total;
+    if(r.paid) o.paid += c.total;
+    o.rooms.push({id, tenant:(db.rooms[id]||{}).tenant||'', e:c.de, w:c.dw, total:c.total});
+  }
+  return o;
+}
+let statTab = 'e', statSpan = 6;
+function pct(a, b){ if(!b) return ''; const d = Math.round((a-b)/b*100); if(d===0) return '<div class="d" style="color:var(--mute)">= bằng tháng trước</div>';
+  return `<div class="d ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${Math.abs(d)}% so với tháng trước</div>`; }
+function openStats(){
+  const cur = monthStats(viewMonth), prev = monthStats(shiftMonth(viewMonth,-1));
+  const months = []; for(let i = statSpan-1; i >= 0; i--) months.push(monthStats(shiftMonth(viewMonth,-i)));
+  const key = {e:'e', w:'w', t:'total'}[statTab];
+  const unit = {e:'số', w:'khối', t:''}[statTab];
+  const color = {e:'#E8A317', w:'#2B7BD6', t:'#0E7C66'}[statTab];
+  const fmtV = v => statTab==='t' ? (v>=1e6 ? num(Math.round(v/1e5)/10)+'tr' : v ? num(Math.round(v/1e3))+'k' : '0') : num(v);
+  const max = Math.max(1, ...months.map(x => x[key]));
+  const W = 340, H = 190, top = 22, bot = 34, gap = statSpan > 6 ? 6 : 12;
+  const bw = (W - gap*(statSpan+1)) / statSpan;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ so sánh các tháng">`;
+  svg += `<line x1="0" y1="${H-bot}" x2="${W}" y2="${H-bot}" stroke="#E7E3DA" stroke-width="1"/>`;
+  months.forEach((x, i) => {
+    const v = x[key], h = Math.round((H-top-bot) * v / max), X = gap + i*(bw+gap), Y = H-bot-h;
+    const isCur = x.m === viewMonth, [yy, mo] = x.m.split('-');
+    svg += `<rect x="${X}" y="${Y}" width="${bw}" height="${Math.max(h, v?2:0)}" rx="5" fill="${color}" opacity="${isCur?1:.38}"/>`;
+    if(v) svg += `<text x="${X+bw/2}" y="${Y-6}" text-anchor="middle" font-size="${statSpan>6?9:11}" font-weight="700" fill="#1F2937">${fmtV(v)}</text>`;
+    svg += `<text x="${X+bw/2}" y="${H-bot+15}" text-anchor="middle" font-size="11" font-weight="${isCur?800:500}" fill="${isCur?'#1F2937':'#6B7280'}">T${+mo}</text>`;
+    if(+mo === 1 || i === 0) svg += `<text x="${X+bw/2}" y="${H-bot+28}" text-anchor="middle" font-size="9" fill="#9CA3AF">${yy}</text>`;
+  });
+  svg += '</svg>';
+  const hasData = months.some(x => x.n);
+  openSheet(`
+    ${head('Thống kê ' + mLabel(viewMonth).toLowerCase(), cur.n ? `${cur.n} phòng đã chốt số` : 'Tháng này chưa có phòng nào chốt số')}
+    <div class="monthbar" style="margin:0 0 12px"><button class="arr" id="stPrev" aria-label="Tháng trước">‹</button><div class="mid"><b>${mLabel(viewMonth)}</b></div><button class="arr" id="stNext" aria-label="Tháng sau">›</button></div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">⚡ Tổng số điện</div><div class="v">${num(cur.e)}<span>số</span></div><div class="m">${money(cur.em)}</div>${pct(cur.e, prev.e)}</div>
+      <div class="kpi"><div class="k">💧 Tổng nước</div><div class="v">${num(cur.w)}<span>khối</span></div><div class="m">${money(cur.wm)}</div>${pct(cur.w, prev.w)}</div>
+      <div class="kpi"><div class="k">🧾 Tổng phải thu</div><div class="v" style="font-size:19px">${money(cur.total)}</div>${pct(cur.total, prev.total)}</div>
+      <div class="kpi"><div class="k">✅ Đã thu</div><div class="v" style="font-size:19px;color:var(--ok)">${money(cur.paid)}</div><div class="m">Còn thiếu ${money(cur.total-cur.paid)}</div></div>
+    </div>
+    <div class="card chart">
+      <h4>📈 So sánh các tháng</h4>
+      <div class="tabs" id="stTab"><button data-t="e" class="${statTab==='e'?'on':''}">Số điện</button><button data-t="w" class="${statTab==='w'?'on':''}">Số nước</button><button data-t="t" class="${statTab==='t'?'on':''}">Tổng tiền</button></div>
+      ${hasData ? svg : '<div class="hint" style="text-align:center;color:var(--mute);padding:30px 0">Chưa có dữ liệu để vẽ biểu đồ</div>'}
+      <div class="tabs" id="stSpan" style="margin:8px 0 0"><button data-s="6" class="${statSpan===6?'on':''}">6 tháng</button><button data-s="12" class="${statSpan===12?'on':''}">12 tháng</button></div>
+    </div>
+    ${cur.n ? `<div class="card">
+      <h4>🏠 Chi tiết từng phòng</h4>
+      <table class="rtab"><tr><th>Phòng</th><th>⚡ Điện (số)</th><th>💧 Nước (khối)</th><th>Tổng tiền</th></tr>
+      ${cur.rooms.map(r => `<tr><td><b>${r.id}</b><div style="font-size:11px;color:var(--mute);max-width:80px;overflow:hidden;text-overflow:ellipsis">${esc(r.tenant)}</div></td>
+        <td>${num(r.e)}<div class="bar"><i style="width:${Math.round(r.e/Math.max(1,...cur.rooms.map(x=>x.e))*100)}%;background:#E8A317"></i></div></td>
+        <td>${num(r.w)}<div class="bar"><i style="width:${Math.round(r.w/Math.max(1,...cur.rooms.map(x=>x.w))*100)}%;background:#2B7BD6"></i></div></td>
+        <td>${money(r.total)}</td></tr>`).join('')}
+      <tr class="tot"><td>Tổng</td><td>${num(cur.e)}</td><td>${num(cur.w)}</td><td>${money(cur.total)}</td></tr></table>
+    </div>` : ''}
+    <button class="btn sec" data-close>Đóng</button>
+  `);
+  $('#stPrev').onclick = () => { viewMonth = shiftMonth(viewMonth,-1); openStats(); };
+  $('#stNext').onclick = () => { viewMonth = shiftMonth(viewMonth,1); openStats(); };
+  $('#stTab').querySelectorAll('button').forEach(b => b.onclick = () => { statTab = b.dataset.t; const y = $('#sheet').scrollTop; openStats(); $('#sheet').scrollTop = y; });
+  $('#stSpan').querySelectorAll('button').forEach(b => b.onclick = () => { statSpan = +b.dataset.s; const y = $('#sheet').scrollTop; openStats(); $('#sheet').scrollTop = y; });
 }
 
 /* ================== CÀI ĐẶT ================== */
